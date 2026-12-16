@@ -10,6 +10,14 @@
   if (!traveler || docks.length < 2) return
 
   const mobile = window.matchMedia('(max-width: 860px), (pointer: coarse)')
+  const touch = window.matchMedia('(pointer: coarse)')
+  const anchors = docks.map(dock => dock.closest('.band-head')?.parentElement || dock.closest('#contact'))
+  const markers = docks.map(() => {
+    const marker = document.createElement('span')
+    marker.className = 'scroll-stop'
+    marker.setAttribute('aria-hidden', 'true')
+    return marker
+  })
   const diameter = parseFloat(getComputedStyle(traveler).width)
   const HOLD = 0.1
   const TRAVEL = 10 // the dot's size on the road, in px: it grows back as it lands
@@ -59,7 +67,7 @@
       range.selectNodeContents(node)
       for (const box of range.getClientRects()) add(box)
     }
-    document.querySelectorAll('main .logo, main img, main .button, main .pill, main .lockup svg, main svg text')
+    document.querySelectorAll('main .platforms, main .logo, main img, main .button, main .pill, main .lockup svg, main svg text')
       .forEach((thing) => add(thing.getBoundingClientRect()))
     return boxes
   }
@@ -221,6 +229,23 @@
     return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * t, y: points[i - 1].y + (points[i].y - points[i - 1].y) * t }
   }
 
+  // Touch momentum and the traveling dot share one set of stops.
+  function touchStop(spot, i, viewport) {
+    if (i === 0) return 0
+    const center = spot.y - viewport / 2
+    const copy = docks[i].closest('.station')?.querySelector('.station-copy')
+    if (copy) {
+      const title = copy.getBoundingClientRect().top + window.scrollY
+      // Leave room for the header and keep the dot visible on tall cards.
+      return Math.max(spot.y - viewport + 64, Math.min(center, title - 88))
+    }
+    if (docks[i].matches('.stop')) return spot.y - Math.max(140, viewport * 0.4)
+
+    const actions = anchors[i]?.querySelector('.actions')?.getBoundingClientRect()
+    if (!actions) return center
+    return Math.max(center, Math.min(spot.y - 88, actions.bottom + window.scrollY - viewport + 24))
+  }
+
   function measure() {
     width = document.body.offsetWidth
     height = document.body.offsetHeight
@@ -230,8 +255,22 @@
       const box = dock.getBoundingClientRect()
       return { x: box.left + box.width / 2 + window.scrollX, y: box.top + box.height / 2 + window.scrollY, size: box.width }
     })
-    stops = spots.map((spot) => Math.min(last, Math.max(0, spot.y - viewport / 2)))
+    stops = spots.map((spot, i) => {
+      const top = touch.matches ? touchStop(spot, i, viewport) : spot.y - viewport / 2
+      return Math.round(Math.min(last, Math.max(0, top)))
+    })
     for (let i = 1; i < stops.length; i += 1) stops[i] = Math.max(stops[i], stops[i - 1] + 1)
+    if (touch.matches) {
+      // Direct navigation should land on the same point as a swipe.
+      const offsets = anchors.map((target, i) => target && target.getBoundingClientRect().top + window.scrollY - stops[i])
+      markers.forEach((marker, i) => {
+        marker.style.top = `${stops[i]}px`
+        anchors[i]?.style.setProperty('--stop-offset', `${offsets[i]}px`)
+      })
+      if (!markers[0].isConnected) document.body.append(...markers)
+    } else {
+      markers.forEach(marker => marker.remove())
+    }
     const boxes = words()
     routes = spots.slice(0, -1).map((spot, i) => plan(spot, spots[i + 1], boxes))
     movement?.cancel()
@@ -340,6 +379,7 @@
     measure()
     window.addEventListener('scroll', request, { passive: true })
     mobile.addEventListener('change', later)
+    touch.addEventListener('change', later)
     watcher.observe(document.body)
   }
 
@@ -349,6 +389,8 @@
     stages.forEach((stage) => stage && stage.classList.remove('is-lit'))
     window.removeEventListener('scroll', request)
     mobile.removeEventListener('change', later)
+    touch.removeEventListener('change', later)
+    markers.forEach(marker => marker.remove())
     movement?.cancel()
     movement = null
     cancelAnimationFrame(frame)

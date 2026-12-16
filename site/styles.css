@@ -465,7 +465,6 @@ svg, img {
   mask: center / contain no-repeat;
 }
 
-.platforms,
 .logos {
   display: flex;
   flex-wrap: wrap;
@@ -475,15 +474,82 @@ svg, img {
   font-size: 14px;
 }
 
-.platforms li,
 .logos li {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
+/* Business integrations */
+.platforms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 7px;
+  margin: 28px auto;
+  padding: 0 4px;
+  max-width: 430px;
+  view-timeline-name: --integrations;
+}
+
+.platforms li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: linear-gradient(160deg, var(--fill-2), rgba(255, 255, 255, 0.025));
+  box-shadow: 0 6px 16px rgb(0 0 0 / 20%);
+  font-size: 13px;
+  letter-spacing: -0.012em;
+  color: rgba(245, 245, 247, 0.86);
+  white-space: nowrap;
+}
+
+.platforms .logo,
 .platforms img {
-  border-radius: 6px;
+  width: 16px;
+  height: 16px;
+}
+
+.platforms img {
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .platforms li {
+    --float: float var(--period, 4s) ease-in-out var(--delay, 0s) infinite alternate;
+    animation: var(--float);
+  }
+
+  .platforms li:nth-child(even) {
+    --delay: -3s;
+    --period: 5s;
+    --depth: 6px;
+  }
+
+  .platforms li:nth-child(3n) {
+    --delay: -1.5s;
+  }
+
+  @supports (animation-timeline: view()) {
+    .platforms li {
+      animation: var(--float), drift auto linear both;
+      animation-timeline: auto, --integrations;
+    }
+  }
+}
+
+@keyframes float {
+  from { transform: translateY(-2px); }
+  to { transform: translateY(2px); }
+}
+
+@keyframes drift {
+  from { translate: 0 var(--depth, 14px); }
+  to { translate: 0 calc(-1 * var(--depth, 14px)); }
 }
 
 /* Stage: the drawing the dot lights up. */
@@ -637,10 +703,6 @@ svg, img {
   text-wrap: balance;
 }
 
-.platforms .lead {
-  color: var(--ink-3);
-}
-
 /* Closing: the dot comes home ------------------------------------------------------ */
 
 .fine {
@@ -704,6 +766,28 @@ svg, img {
   line-height: 1.45;
 }
 
+/* Touch momentum stops at the same document coordinates as the dot. */
+@media (pointer: coarse) {
+  html.has-traveler {
+    scroll-snap-type: y proximity;
+    scroll-padding-top: 0;
+  }
+
+  .has-traveler .scroll-stop {
+    position: absolute;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .has-traveler :is(#services, #apps, #contact) {
+    scroll-margin-top: var(--stop-offset);
+  }
+}
+
 /* Small screens ---------------------------------------------------------------------- */
 
 @media (max-width: 860px) {
@@ -730,12 +814,24 @@ svg, img {
     margin-left: auto;
   }
 
+  .closing .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 340px);
+  }
+
+  .closing .button:first-child {
+    grid-column: 1 / -1;
+  }
+
   .site-footer {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .site-footer nav {
-    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
   }
 }
 
