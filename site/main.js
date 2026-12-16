@@ -9,7 +9,8 @@
   const still = window.matchMedia('(prefers-reduced-motion: reduce)')
   if (!traveler || docks.length < 2) return
 
-  const HOLD = 0.2 // share of each stretch the dot rests on a stop, at each end
+  const mobile = window.matchMedia('(max-width: 860px), (pointer: coarse)')
+  const diameter = parseFloat(getComputedStyle(traveler).width)
   const TRAVEL = 10 // the dot's size on the road, in px: it grows back as it lands
   const CELL = 4 // the grid the routes are planned on, in px
   const KEEP = [TRAVEL / 2 + 14, TRAVEL / 2 + 7, TRAVEL / 2 + 2] // how near a word is: around, close, touching
@@ -17,11 +18,18 @@
   const WHITE = [252, 251, 251]
   const colors = docks.map((dock) => rgb(dock.dataset.color || '#FCFBFB'))
   const stages = docks.map((dock) => dock.closest('.stage'))
-  const watcher = new ResizeObserver(() => later())
+  // A collapsing browser toolbar can resize the viewport without moving any stops.
+  const watcher = new ResizeObserver(() => {
+    if (document.body.offsetWidth !== width || document.body.offsetHeight !== height) later()
+  })
+  let width = 0
+  let height = 0
   let spots = [] // where each stop is on the page
   let stops = [] // the scroll position at which each stop sits in the middle of the window
   let routes = [] // the way from each stop to the next
-  let queued = false
+  let frame = 0
+  let lastTime = 0
+  let position = 0
   let timer = 0
   let docked = -2
 
@@ -212,17 +220,20 @@
   }
 
   function measure() {
-    const height = window.innerHeight
-    const last = Math.max(0, root.scrollHeight - height)
+    width = document.body.offsetWidth
+    height = document.body.offsetHeight
+    const viewport = window.innerHeight
+    const last = Math.max(0, root.scrollHeight - viewport)
     spots = docks.map((dock) => {
       const box = dock.getBoundingClientRect()
       return { x: box.left + box.width / 2 + window.scrollX, y: box.top + box.height / 2 + window.scrollY, size: box.width }
     })
-    stops = spots.map((spot) => Math.min(last, Math.max(0, spot.y - height / 2)))
+    stops = spots.map((spot) => Math.min(last, Math.max(0, spot.y - viewport / 2)))
     for (let i = 1; i < stops.length; i += 1) stops[i] = Math.max(stops[i], stops[i - 1] + 1)
     const boxes = words()
     routes = spots.slice(0, -1).map((spot, i) => plan(spot, spots[i + 1], boxes))
-    draw()
+    position = window.scrollY
+    draw(position)
   }
 
   // Layout settles in bursts (fonts, a note opening, the window being dragged): plan once it is quiet.
@@ -231,15 +242,21 @@
     timer = setTimeout(measure, 120)
   }
 
-  function draw() {
-    queued = false
-    if (!routes.length) return
-    const y = window.scrollY
+  // Short ramps at the ends keep most of a phone swipe at a steady speed.
+  function glide(t) {
+    const ramp = 0.15
+    if (t < ramp) return t * t / (2 * ramp * (1 - ramp))
+    if (t > 1 - ramp) return 1 - (1 - t) ** 2 / (2 * ramp * (1 - ramp))
+    return (t - ramp / 2) / (1 - ramp)
+  }
+
+  function draw(y) {
     let i = 0
     while (i < stops.length - 2 && y >= stops[i + 1]) i += 1
     const progress = Math.min(1, Math.max(0, (y - stops[i]) / (stops[i + 1] - stops[i])))
-    const t = Math.min(1, Math.max(0, (progress - HOLD) / (1 - 2 * HOLD)))
-    const eased = smooth(t)
+    const hold = mobile.matches ? 0.1 : 0.2
+    const t = Math.min(1, Math.max(0, (progress - hold) / (1 - 2 * hold)))
+    const eased = mobile.matches ? glide(t) : smooth(t)
     const at = place(routes[i], eased)
     // Small on the road, the size of the stop as it leaves one and lands on the next.
     const size = eased < 0.5
@@ -249,8 +266,8 @@
     const [a, b, mix] = eased < 0.5 ? [colors[i], WHITE, eased * 2] : [WHITE, colors[i + 1], eased * 2 - 1]
     const color = a.map((c, k) => Math.round(c + (b[k] - c) * mix))
 
-    traveler.style.width = traveler.style.height = `${size.toFixed(2)}px`
-    traveler.style.transform = `translate3d(${(at.x - window.scrollX - size / 2).toFixed(2)}px, ${(at.y - y - size / 2).toFixed(2)}px, 0)`
+    // Document coordinates keep the dot attached even during asynchronous scrolling.
+    traveler.style.transform = `translate3d(${at.x}px, ${at.y}px, 0) translate(-50%, -50%) scale(${size / diameter})`
     traveler.style.background = `rgb(${color.join(' ')})`
 
     const now = t === 0 ? i : t === 1 ? i + 1 : -1
@@ -262,18 +279,33 @@
     if (now >= 0) root.style.setProperty('--glow', docks[now].dataset.color || '#FCFBFB')
   }
 
+  function tick(time) {
+    frame = 0
+    const target = window.scrollY
+    const delta = target - position
+    // Ease along the measured path, never across the words inside a bend.
+    // Limit the lag on fast flicks and snap to the final position at rest.
+    if (mobile.matches && Math.abs(delta) > 0.25) {
+      const elapsed = lastTime ? time - lastTime : 16
+      const lag = Math.min(Math.abs(delta) * Math.exp(-elapsed / 45), window.innerHeight * 0.16)
+      position = target - Math.sign(delta) * lag
+      lastTime = time
+      request()
+    } else {
+      position = target
+      lastTime = 0
+    }
+    draw(position)
+  }
+
   function request() {
-    if (queued) return
-    queued = true
-    requestAnimationFrame(draw)
+    if (!frame) frame = requestAnimationFrame(tick)
   }
 
   function start() {
     root.classList.add('has-traveler')
     measure()
     window.addEventListener('scroll', request, { passive: true })
-    window.addEventListener('resize', later)
-    // Anything that moves the page (fonts arriving, a note opening) changes its height.
     watcher.observe(document.body)
   }
 
@@ -282,7 +314,9 @@
     root.style.removeProperty('--glow')
     stages.forEach((stage) => stage && stage.classList.remove('is-lit'))
     window.removeEventListener('scroll', request)
-    window.removeEventListener('resize', later)
+    cancelAnimationFrame(frame)
+    frame = 0
+    lastTime = 0
     watcher.disconnect()
     clearTimeout(timer)
     docked = -2

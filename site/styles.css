@@ -104,13 +104,14 @@ svg, img {
 /* The dot --------------------------------------------------------------------- */
 
 .traveler {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   z-index: 10;
   display: none;
-  width: 19px;
-  height: 19px;
+  width: 32px;
+  height: 32px;
+  transform-origin: center;
   border-radius: 50%;
   background: var(--white);
   pointer-events: none;
