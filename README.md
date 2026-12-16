@@ -1,46 +1,23 @@
-# Astro Starter Kit: Basics
+# Dot0x LLC
+
+El sitio de Dot0x está en `site/`. Usa HTML, CSS y JavaScript estáticos.
+
+## Publicar en Cloudflare Workers
+
+Desde la raíz del repositorio:
 
 ```sh
-npm create astro@latest -- --template basics
+npx wrangler@latest login
+npx wrangler@latest deploy
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+Wrangler publica `site/` en el Worker `dot0x`. Para conectar `dot0x.com`, abre el
+Worker en Cloudflare y selecciona **Settings → Domains & Routes → Add → Custom
+Domain**.
 
-## 🚀 Project Structure
+Para publicar automáticamente desde GitHub, conecta la rama `main` en Workers
+Builds y usa `npx wrangler@latest deploy` como comando de despliegue. Deja vacío
+el comando de compilación.
 
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
-/
-├── public/
-│   └── favicon.svg
-├── src
-│   ├── assets
-│   │   └── astro.svg
-│   ├── components
-│   │   └── Welcome.astro
-│   ├── layouts
-│   │   └── Layout.astro
-│   └── pages
-│       └── index.astro
-└── package.json
-```
-
-To learn more about the folder structure of an Astro project, refer to [our guide on project structure](https://docs.astro.build/en/basics/project-structure/).
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+GitHub Pages ejecuta `npm run build` para copiar `site/` a `dist/` y publica
+el resultado con cada push a `main`.

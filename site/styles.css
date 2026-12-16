@@ -1,0 +1,737 @@
+/*
+ * Dot0x LLC. Same canvas, inks, glass and type as dometria.io and business.dometria.io
+ * (guia/03-diseno-premium.md, guia/04-animaciones-y-efectos.md). One thing shines: the dot.
+ */
+
+@property --glow {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fcfbfb;
+}
+
+:root {
+  --canvas: #000;
+  --ink: #f5f5f7;
+  --ink-2: rgba(235, 235, 245, 0.62);
+  --ink-3: rgba(235, 235, 245, 0.38);
+  --fill: rgba(255, 255, 255, 0.065);
+  --fill-2: rgba(255, 255, 255, 0.11);
+  --hairline: rgba(255, 255, 255, 0.12);
+  --accent: #8dcaff;
+  --white: #fcfbfb;
+  --home: #fbd373;
+  --business: #66cce8;
+  --radius: 20px;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --page: 1120px;
+  /* The colour of the light the dot is giving right now. */
+  --glow: #fcfbfb;
+  transition: --glow 0.6s ease;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--canvas);
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  overflow-x: clip;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, p, ul, ol {
+  margin: 0;
+  padding: 0;
+}
+
+h1, h2 {
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+ul, ol {
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+svg, img {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* The page takes a little of the dot's light, from above. */
+.ambience {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, var(--glow) 13%, transparent), transparent 72%);
+  pointer-events: none;
+}
+
+/* The dot --------------------------------------------------------------------- */
+
+.traveler {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  display: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--white);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* The same flat halo as the logo: 2.05 radii at 11%. */
+.traveler::after {
+  content: '';
+  position: absolute;
+  inset: -52.5%;
+  border-radius: 50%;
+  background: inherit;
+  opacity: 0;
+  transition: opacity 0.3s ease-in;
+}
+
+.traveler.is-docked::after {
+  opacity: 0.11;
+  transition: opacity 0.45s ease-out;
+}
+
+.has-traveler .traveler {
+  display: block;
+}
+
+/* With the dot travelling, each stop waits empty until it arrives, and the halo is the dot's own. */
+.has-traveler .dock {
+  opacity: 0;
+}
+
+.has-traveler .own-halo {
+  display: none;
+}
+
+/* The full stop of a heading is a stop too: the dot lands where the sentence ends. */
+.stop {
+  display: inline-block;
+  width: 0.19em;
+  height: 0.19em;
+  margin-left: 0.05em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Header: the floating capsule of the family ----------------------------------- */
+
+.site-header {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: min(980px, calc(100% - 24px));
+  height: 52px;
+  padding: 0 8px 0 20px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: rgba(20, 20, 22, 0.72);
+  backdrop-filter: blur(28px) saturate(120%);
+  -webkit-backdrop-filter: blur(28px) saturate(120%);
+  transform: translateX(-50%);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+}
+
+.brand-logo {
+  height: 19px;
+  width: auto;
+  overflow: visible;
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.brand-dot {
+  fill: var(--glow);
+  stroke: none;
+}
+
+.site-header nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.site-header nav a {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  letter-spacing: -0.016em;
+  color: var(--ink-2);
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.site-header nav a:hover {
+  color: var(--ink);
+  background: var(--fill);
+}
+
+/* Buttons ------------------------------------------------------------------------ */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #000;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.016em;
+  transition: background-color 0.2s ease;
+}
+
+.button:hover {
+  background: #fff;
+}
+
+.button.is-quiet {
+  background: var(--fill-2);
+  color: var(--ink);
+}
+
+.button.is-quiet:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.button.is-small {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* Hero ---------------------------------------------------------------------------- */
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 120px 24px 72px;
+  text-align: center;
+}
+
+.hero-logo {
+  width: clamp(190px, 27vw, 340px);
+  margin-bottom: clamp(40px, 7vh, 72px);
+  overflow: visible;
+}
+
+.line {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.hero h1 {
+  font-size: clamp(42px, 6.6vw, 88px);
+  line-height: 1.03;
+  letter-spacing: -0.035em;
+}
+
+.lede {
+  max-width: 34em;
+  color: var(--ink-2);
+  font-size: clamp(18px, 1.7vw, 21px);
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+}
+
+.hero .lede {
+  margin: 24px auto 36px;
+}
+
+/* One orchestrated moment: the dot is there first, the name draws around it. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-logo .line {
+    stroke-dasharray: 280;
+    stroke-dashoffset: 280;
+    animation: draw 1.1s var(--ease-out) 0.25s forwards;
+  }
+
+  .hero h1,
+  .hero .lede,
+  .hero .actions {
+    opacity: 0;
+    animation: arrive 0.6s ease-out 1s forwards;
+  }
+}
+
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes arrive {
+  to { opacity: 1; }
+}
+
+/* Stations: where the dot stops --------------------------------------------------- */
+
+.station {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  gap: clamp(32px, 6vw, 88px);
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: clamp(64px, 11vh, 128px) 24px;
+}
+
+.station:nth-of-type(even) .stage {
+  order: -1;
+}
+
+.lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+
+.lockup .logo {
+  background: var(--ink);
+}
+
+.band-head h2,
+.closing h2 {
+  font-size: clamp(32px, 4.3vw, 54px);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+
+.station-copy > p:not(.lockup):not(.where) {
+  margin-top: 18px;
+  max-width: 30em;
+  color: var(--ink-2);
+  font-size: 19px;
+  line-height: 1.42;
+  letter-spacing: -0.012em;
+}
+
+/* The steps of a set-up. They happen in this order, so they are numbered. */
+.steps {
+  margin-top: 28px;
+  border-bottom: 1px solid var(--hairline);
+  counter-reset: step;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  padding: 14px 0;
+  border-top: 1px solid var(--hairline);
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  grid-row: span 2;
+  color: var(--ink-3);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.steps strong {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.016em;
+}
+
+.steps span {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin-top: 22px;
+  font-size: 15px;
+}
+
+.where a {
+  color: var(--accent);
+}
+
+.where a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.where span {
+  color: var(--ink-3);
+}
+
+/* Logos: one ink, the mark's own shape. */
+.logo {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background: var(--ink-2);
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
+}
+
+.platforms,
+.logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 22px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.platforms li,
+.logos li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.platforms img {
+  border-radius: 6px;
+}
+
+/* Stage: the drawing the dot lights up. */
+.stage {
+  padding: clamp(14px, 2.6vw, 28px);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+}
+
+.stage.is-bare {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.stage svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.walls {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.walls.is-thin {
+  stroke-width: 2;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 2;
+}
+
+.hair {
+  fill: none;
+  stroke: var(--hairline);
+  stroke-width: 1;
+}
+
+.label {
+  fill: var(--ink-2);
+  font-family: var(--font);
+  font-size: 12px;
+}
+
+.track,
+.track-fill {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.track-fill {
+  stroke: var(--accent);
+}
+
+.links path {
+  fill: none;
+  stroke: rgba(245, 245, 247, 0.5);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.6s var(--ease-out);
+}
+
+.nodes circle {
+  fill: var(--canvas);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+/* A light coming on: 0.45 s out, 0.30 s in (Motion.glow, Motion.fadeOff). */
+.wash {
+  transition: opacity 0.45s ease-out;
+}
+
+.has-traveler .stage:not(.is-lit) .wash {
+  opacity: 0;
+  transition: opacity 0.3s ease-in;
+}
+
+.has-traveler .stage:not(.is-lit) .links path {
+  stroke-dashoffset: 1;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 9px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--fill);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.016em;
+}
+
+.pill .value {
+  color: var(--ink-2);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  width: 72px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill-2);
+  overflow: hidden;
+}
+
+.meter i {
+  display: block;
+  width: 62%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--home);
+  transition: width 0.45s ease-out;
+}
+
+.has-traveler .stage:not(.is-lit) .meter i {
+  width: 0;
+}
+
+/* Section heads: what we do for you, and the apps we have made ------------------------ */
+
+.band-head {
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: clamp(64px, 11vh, 128px) 24px 0;
+}
+
+.station h3 {
+  font-size: clamp(27px, 3.2vw, 40px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+
+.platforms .lead {
+  color: var(--ink-3);
+}
+
+/* Closing: the dot comes home ------------------------------------------------------ */
+
+.fine {
+  margin-top: 28px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.closing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(72px, 13vh, 150px) 24px clamp(72px, 12vh, 130px);
+  text-align: center;
+}
+
+.closing-logo {
+  width: clamp(170px, 22vw, 280px);
+  margin-bottom: clamp(36px, 6vh, 60px);
+}
+
+.closing .actions {
+  margin-top: 28px;
+}
+
+/* Footer ---------------------------------------------------------------------------- */
+
+.site-footer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 20px 32px;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 32px 24px 56px;
+  border-top: 1px solid var(--hairline);
+}
+
+.site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 24px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.site-footer nav a {
+  padding: 12px 0;
+}
+
+.site-footer nav a:hover {
+  color: var(--ink);
+}
+
+.site-footer p {
+  grid-column: 1 / -1;
+  max-width: 60em;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Small screens ---------------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .station {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .station:nth-of-type(even) .stage {
+    order: 0;
+  }
+
+  /* The drawings shrink with the screen; their labels should not. */
+  .label {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 640px) {
+  .site-header nav {
+    display: none;
+  }
+
+  .site-header .button {
+    margin-left: auto;
+  }
+
+  .site-footer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .site-footer nav {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  :root,
+  .wash,
+  .meter i,
+  .links path {
+    transition: none;
+  }
+}

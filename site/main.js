@@ -1,0 +1,294 @@
+// The dot of the logo travels down the page and lights each stop.
+// Every .dock is a stop, in page order. Between two stops the dot holds on the first, crosses,
+// and holds on the second; a stop is lit while the dot rests on it. The crossing is a route
+// planned around every word on the page, so the dot never sits on something you are reading.
+(() => {
+  const root = document.documentElement
+  const traveler = document.querySelector('.traveler')
+  const docks = [...document.querySelectorAll('.dock')]
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)')
+  if (!traveler || docks.length < 2) return
+
+  const HOLD = 0.2 // share of each stretch the dot rests on a stop, at each end
+  const TRAVEL = 10 // the dot's size on the road, in px: it grows back as it lands
+  const CELL = 4 // the grid the routes are planned on, in px
+  const KEEP = [TRAVEL / 2 + 14, TRAVEL / 2 + 7, TRAVEL / 2 + 2] // how near a word is: around, close, touching
+  const COST = [1, 3, 10, 80] // what a step costs in the open and at each of those distances
+  const WHITE = [252, 251, 251]
+  const colors = docks.map((dock) => rgb(dock.dataset.color || '#FCFBFB'))
+  const stages = docks.map((dock) => dock.closest('.stage'))
+  const watcher = new ResizeObserver(() => later())
+  let spots = [] // where each stop is on the page
+  let stops = [] // the scroll position at which each stop sits in the middle of the window
+  let routes = [] // the way from each stop to the next
+  let queued = false
+  let timer = 0
+  let docked = -2
+
+  function rgb(hex) {
+    const n = parseInt(hex.slice(1), 16)
+    return [n >> 16, (n >> 8) & 255, n & 255]
+  }
+
+  const smooth = (t) => {
+    const k = Math.min(1, Math.max(0, t))
+    return k * k * (3 - 2 * k)
+  }
+
+  // Everything the dot must not cover, as boxes on the page: each line of text, each logo, each button.
+  function words() {
+    const boxes = []
+    const add = (box) => {
+      if (box.width < 1 || box.height < 1) return
+      boxes.push([box.left + window.scrollX, box.top + window.scrollY, box.right + window.scrollX, box.bottom + window.scrollY])
+    }
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue.trim() || node.parentElement.closest('.site-header, .sr-only, script')) continue
+      range.selectNodeContents(node)
+      for (const box of range.getClientRects()) add(box)
+    }
+    document.querySelectorAll('main .logo, main img, main .button, main .pill, main .lockup svg, main svg text')
+      .forEach((thing) => add(thing.getBoundingClientRect()))
+    return boxes
+  }
+
+  // The cheapest way from one stop to the next on a grid where words are expensive (A*),
+  // pulled straight wherever a straight line costs no more, with its corners rounded.
+  function plan(a, b, boxes) {
+    const width = root.clientWidth
+    const top = Math.min(a.y, b.y) - 160
+    const cols = Math.ceil(width / CELL)
+    const rows = Math.ceil((Math.max(a.y, b.y) + 160 - top) / CELL)
+    const weight = new Uint8Array(cols * rows)
+    const paint = (box, pad, value) => {
+      const c0 = Math.max(0, Math.floor((box[0] - pad) / CELL))
+      const c1 = Math.min(cols - 1, Math.floor((box[2] + pad) / CELL))
+      const r0 = Math.max(0, Math.floor((box[1] - pad - top) / CELL))
+      const r1 = Math.min(rows - 1, Math.floor((box[3] + pad - top) / CELL))
+      for (let r = r0; r <= r1; r += 1) {
+        for (let c = c0; c <= c1; c += 1) if (weight[r * cols + c] < value) weight[r * cols + c] = value
+      }
+    }
+    for (const box of boxes) {
+      KEEP.forEach((pad, k) => paint(box, pad, k + 1))
+    }
+    // The edges of the window count as words, so the dot stays whole and rides the middle of a margin.
+    for (const x of [0, width]) KEEP.slice(1).forEach((pad, k) => paint([x, top, x, top + rows * CELL], pad - 2, k + 2))
+
+    const cell = (p) => {
+      const c = Math.min(cols - 1, Math.max(0, Math.floor(p.x / CELL)))
+      const r = Math.min(rows - 1, Math.max(0, Math.floor((p.y - top) / CELL)))
+      return r * cols + c
+    }
+    const from = cell(a)
+    const to = cell(b)
+    const toC = to % cols
+    const toR = (to - toC) / cols
+    const reached = new Float32Array(cols * rows).fill(Infinity)
+    const came = new Int32Array(cols * rows).fill(-1)
+    const done = new Uint8Array(cols * rows)
+    const heap = [] // pairs [estimate, cell], smallest estimate first
+    const push = (f, k) => {
+      let i = heap.length
+      heap.push([f, k])
+      while (i > 0) {
+        const up = (i - 1) >> 1
+        if (heap[up][0] <= heap[i][0]) break
+        ;[heap[up], heap[i]] = [heap[i], heap[up]]
+        i = up
+      }
+    }
+    const pop = () => {
+      const first = heap[0]
+      const last = heap.pop()
+      if (heap.length) {
+        heap[0] = last
+        let i = 0
+        for (;;) {
+          const l = 2 * i + 1
+          const r = l + 1
+          let low = i
+          if (l < heap.length && heap[l][0] < heap[low][0]) low = l
+          if (r < heap.length && heap[r][0] < heap[low][0]) low = r
+          if (low === i) break
+          ;[heap[low], heap[i]] = [heap[i], heap[low]]
+          i = low
+        }
+      }
+      return first[1]
+    }
+    reached[from] = 0
+    push(0, from)
+    while (heap.length) {
+      const k = pop()
+      if (k === to) break
+      if (done[k]) continue
+      done[k] = 1
+      const c = k % cols
+      const r = (k - c) / cols
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          const nc = c + dc
+          const nr = r + dr
+          if ((!dr && !dc) || nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue
+          const n = nr * cols + nc
+          if (done[n]) continue
+          const g = reached[k] + (dr && dc ? Math.SQRT2 : 1) * COST[weight[n]]
+          if (g >= reached[n]) continue
+          reached[n] = g
+          came[n] = k
+          const x = Math.abs(nc - toC)
+          const y = Math.abs(nr - toR)
+          push(g + Math.max(x, y) + (Math.SQRT2 - 1) * Math.min(x, y), n)
+        }
+      }
+    }
+
+    const cells = []
+    for (let k = to; k !== -1; k = came[k]) cells.push(k)
+    cells.reverse()
+    const raw = cells.map((k) => ({ x: ((k % cols) + 0.5) * CELL, y: top + (Math.floor(k / cols) + 0.5) * CELL, g: reached[k] }))
+    raw[0] = { x: a.x, y: a.y, g: 0 }
+    raw[raw.length - 1] = { x: b.x, y: b.y, g: raw[raw.length - 1].g }
+
+    const at = (x, y) => weight[cell({ x, y })]
+    // What a straight line between two points would cost, on the same scale as the search.
+    const straight = (p, q) => {
+      const length = Math.hypot(q.x - p.x, q.y - p.y)
+      const steps = Math.max(1, Math.ceil(length / (CELL / 2)))
+      let cost = 0
+      for (let s = 1; s <= steps; s += 1) cost += COST[at(p.x + ((q.x - p.x) * s) / steps, p.y + ((q.y - p.y) * s) / steps)]
+      return (cost * length) / steps / CELL
+    }
+    const turns = [raw[0]]
+    let anchor = 0
+    for (let j = 2; j < raw.length; j += 1) {
+      if (straight(raw[anchor], raw[j]) > raw[j].g - raw[anchor].g + 0.5) {
+        anchor = j - 1
+        turns.push(raw[anchor])
+      }
+    }
+    turns.push(raw[raw.length - 1])
+
+    // Round each turn, as far as it stays off the words.
+    const points = [turns[0]]
+    for (let i = 1; i < turns.length - 1; i += 1) {
+      const [p, v, n] = [turns[i - 1], turns[i], turns[i + 1]]
+      const before = Math.hypot(p.x - v.x, p.y - v.y)
+      const after = Math.hypot(n.x - v.x, n.y - v.y)
+      const limit = Math.max(at(v.x, v.y), 1)
+      let bend = []
+      for (let reach = Math.min(56, before / 2, after / 2); reach > 6 && !bend.length; reach /= 2) {
+        const s = { x: v.x + ((p.x - v.x) * reach) / before, y: v.y + ((p.y - v.y) * reach) / before }
+        const e = { x: v.x + ((n.x - v.x) * reach) / after, y: v.y + ((n.y - v.y) * reach) / after }
+        for (let t = 0; t <= 1.001; t += 0.125) {
+          const u = 1 - t
+          bend.push({ x: u * u * s.x + 2 * u * t * v.x + t * t * e.x, y: u * u * s.y + 2 * u * t * v.y + t * t * e.y })
+        }
+        if (bend.some((q) => at(q.x, q.y) > limit)) bend = []
+      }
+      points.push(...(bend.length ? bend : [v]))
+    }
+    points.push(turns[turns.length - 1])
+
+    const along = [0]
+    for (let i = 1; i < points.length; i += 1) {
+      along.push(along[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y))
+    }
+    return { points, along }
+  }
+
+  // The point a share of the way along a route.
+  function place(route, share) {
+    const { points, along } = route
+    const target = share * along[along.length - 1]
+    let i = 1
+    while (i < along.length - 1 && along[i] < target) i += 1
+    const span = along[i] - along[i - 1] || 1
+    const t = Math.min(1, Math.max(0, (target - along[i - 1]) / span))
+    return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * t, y: points[i - 1].y + (points[i].y - points[i - 1].y) * t }
+  }
+
+  function measure() {
+    const height = window.innerHeight
+    const last = Math.max(0, root.scrollHeight - height)
+    spots = docks.map((dock) => {
+      const box = dock.getBoundingClientRect()
+      return { x: box.left + box.width / 2 + window.scrollX, y: box.top + box.height / 2 + window.scrollY, size: box.width }
+    })
+    stops = spots.map((spot) => Math.min(last, Math.max(0, spot.y - height / 2)))
+    for (let i = 1; i < stops.length; i += 1) stops[i] = Math.max(stops[i], stops[i - 1] + 1)
+    const boxes = words()
+    routes = spots.slice(0, -1).map((spot, i) => plan(spot, spots[i + 1], boxes))
+    draw()
+  }
+
+  // Layout settles in bursts (fonts, a note opening, the window being dragged): plan once it is quiet.
+  function later() {
+    clearTimeout(timer)
+    timer = setTimeout(measure, 120)
+  }
+
+  function draw() {
+    queued = false
+    if (!routes.length) return
+    const y = window.scrollY
+    let i = 0
+    while (i < stops.length - 2 && y >= stops[i + 1]) i += 1
+    const progress = Math.min(1, Math.max(0, (y - stops[i]) / (stops[i + 1] - stops[i])))
+    const t = Math.min(1, Math.max(0, (progress - HOLD) / (1 - 2 * HOLD)))
+    const eased = smooth(t)
+    const at = place(routes[i], eased)
+    // Small on the road, the size of the stop as it leaves one and lands on the next.
+    const size = eased < 0.5
+      ? spots[i].size + (TRAVEL - spots[i].size) * smooth(eased / 0.16)
+      : spots[i + 1].size + (TRAVEL - spots[i + 1].size) * smooth((1 - eased) / 0.16)
+    // On the way the dot is Dot0x white; it takes a product's light only as it arrives.
+    const [a, b, mix] = eased < 0.5 ? [colors[i], WHITE, eased * 2] : [WHITE, colors[i + 1], eased * 2 - 1]
+    const color = a.map((c, k) => Math.round(c + (b[k] - c) * mix))
+
+    traveler.style.width = traveler.style.height = `${size.toFixed(2)}px`
+    traveler.style.transform = `translate3d(${(at.x - window.scrollX - size / 2).toFixed(2)}px, ${(at.y - y - size / 2).toFixed(2)}px, 0)`
+    traveler.style.background = `rgb(${color.join(' ')})`
+
+    const now = t === 0 ? i : t === 1 ? i + 1 : -1
+    if (now === docked) return
+    docked = now
+    // The halo is the light a stop gives; on the name itself the dot only waits.
+    traveler.classList.toggle('is-docked', now >= 0 && Boolean(stages[now]))
+    stages.forEach((stage, k) => stage && stage.classList.toggle('is-lit', k === now))
+    if (now >= 0) root.style.setProperty('--glow', docks[now].dataset.color || '#FCFBFB')
+  }
+
+  function request() {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(draw)
+  }
+
+  function start() {
+    root.classList.add('has-traveler')
+    measure()
+    window.addEventListener('scroll', request, { passive: true })
+    window.addEventListener('resize', later)
+    // Anything that moves the page (fonts arriving, a note opening) changes its height.
+    watcher.observe(document.body)
+  }
+
+  function stop() {
+    root.classList.remove('has-traveler')
+    root.style.removeProperty('--glow')
+    stages.forEach((stage) => stage && stage.classList.remove('is-lit'))
+    window.removeEventListener('scroll', request)
+    window.removeEventListener('resize', later)
+    watcher.disconnect()
+    clearTimeout(timer)
+    docked = -2
+  }
+
+  // Reduce Motion: no travelling dot. Every stop keeps its own dot and stays lit.
+  if (!still.matches) start()
+  still.addEventListener('change', () => (still.matches ? stop() : start()))
+})()
