@@ -3,12 +3,6 @@
  * (guia/03-diseno-premium.md, guia/04-animaciones-y-efectos.md). One thing shines: the dot.
  */
 
-@property --glow {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #fcfbfb;
-}
-
 :root {
   --canvas: #000;
   --ink: #f5f5f7;
@@ -26,9 +20,6 @@
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --page: 1120px;
-  /* The colour of the light the dot is giving right now. */
-  --glow: #fcfbfb;
-  transition: --glow 0.6s ease;
   color-scheme: dark;
 }
 
@@ -97,8 +88,29 @@ svg, img {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, var(--glow) 13%, transparent), transparent 72%);
   pointer-events: none;
+}
+
+.ambience::before,
+.ambience::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 60%;
+  background: radial-gradient(70% 137.5% at 50% 0%, color-mix(in srgb, var(--light) 13%, transparent), transparent 72%);
+  transition: opacity 0.6s ease;
+}
+
+.ambience::before {
+  --light: var(--back, var(--white));
+}
+
+.ambience::after {
+  --light: var(--front, var(--white));
+}
+
+.ambience.show-front::before,
+.ambience:not(.show-front)::after {
+  opacity: 0;
 }
 
 /* The dot --------------------------------------------------------------------- */
@@ -116,6 +128,7 @@ svg, img {
   background: var(--white);
   pointer-events: none;
   will-change: transform;
+  transition: background-color 0.24s ease;
 }
 
 /* The same flat halo as the logo: 2.05 radii at 11%. */
@@ -204,7 +217,8 @@ svg, img {
 }
 
 .brand-dot {
-  fill: var(--glow);
+  transition: fill 0.6s ease;
+  fill: var(--white);
   stroke: none;
 }
 
@@ -599,11 +613,12 @@ svg, img {
   height: 100%;
   border-radius: 2px;
   background: var(--home);
-  transition: width 0.45s ease-out;
+  transform-origin: left;
+  transition: transform 0.45s ease-out;
 }
 
 .has-traveler .stage:not(.is-lit) .meter i {
-  width: 0;
+  transform: scaleX(0);
 }
 
 /* Section heads: what we do for you, and the apps we have made ------------------------ */
@@ -729,7 +744,10 @@ svg, img {
     scroll-behavior: auto;
   }
 
-  :root,
+  .ambience::before,
+  .ambience::after,
+  .brand-dot,
+  .traveler,
   .wash,
   .meter i,
   .links path {

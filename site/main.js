@@ -11,17 +11,24 @@
 
   const mobile = window.matchMedia('(max-width: 860px), (pointer: coarse)')
   const diameter = parseFloat(getComputedStyle(traveler).width)
+  const HOLD = 0.1
   const TRAVEL = 10 // the dot's size on the road, in px: it grows back as it lands
   const CELL = 4 // the grid the routes are planned on, in px
   const KEEP = [TRAVEL / 2 + 14, TRAVEL / 2 + 7, TRAVEL / 2 + 2] // how near a word is: around, close, touching
   const COST = [1, 3, 10, 80] // what a step costs in the open and at each of those distances
-  const WHITE = [252, 251, 251]
-  const colors = docks.map((dock) => rgb(dock.dataset.color || '#FCFBFB'))
+  const colors = docks.map((dock) => dock.dataset.color || '#FCFBFB')
+  const timeline = typeof ScrollTimeline === 'function' && CSS.supports('animation-range-end: 1px')
+    ? new ScrollTimeline({ source: root })
+    : null
   const stages = docks.map((dock) => dock.closest('.stage'))
   // A collapsing browser toolbar can resize the viewport without moving any stops.
   const watcher = new ResizeObserver(() => {
     if (document.body.offsetWidth !== width || document.body.offsetHeight !== height) later()
   })
+  const ambience = document.querySelector('.ambience')
+  const brandDot = document.querySelector('.brand-dot')
+  let glow = colors[0]
+  let movement = null
   let width = 0
   let height = 0
   let spots = [] // where each stop is on the page
@@ -32,11 +39,6 @@
   let position = 0
   let timer = 0
   let docked = -2
-
-  function rgb(hex) {
-    const n = parseInt(hex.slice(1), 16)
-    return [n >> 16, (n >> 8) & 255, n & 255]
-  }
 
   const smooth = (t) => {
     const k = Math.min(1, Math.max(0, t))
@@ -232,6 +234,8 @@
     for (let i = 1; i < stops.length; i += 1) stops[i] = Math.max(stops[i], stops[i - 1] + 1)
     const boxes = words()
     routes = spots.slice(0, -1).map((spot, i) => plan(spot, spots[i + 1], boxes))
+    movement?.cancel()
+    movement = timeline && mobile.matches ? animateRoute() : null
     position = window.scrollY
     draw(position)
   }
@@ -250,25 +254,52 @@
     return (t - ramp / 2) / (1 - ramp)
   }
 
-  function draw(y) {
-    let i = 0
-    while (i < stops.length - 2 && y >= stops[i + 1]) i += 1
-    const progress = Math.min(1, Math.max(0, (y - stops[i]) / (stops[i + 1] - stops[i])))
-    const hold = mobile.matches ? 0.1 : 0.2
-    const t = Math.min(1, Math.max(0, (progress - hold) / (1 - 2 * hold)))
+  function transformAt(i, t) {
     const eased = mobile.matches ? glide(t) : smooth(t)
     const at = place(routes[i], eased)
     // Small on the road, the size of the stop as it leaves one and lands on the next.
     const size = eased < 0.5
       ? spots[i].size + (TRAVEL - spots[i].size) * smooth(eased / 0.16)
       : spots[i + 1].size + (TRAVEL - spots[i + 1].size) * smooth((1 - eased) / 0.16)
-    // On the way the dot is Dot0x white; it takes a product's light only as it arrives.
-    const [a, b, mix] = eased < 0.5 ? [colors[i], WHITE, eased * 2] : [WHITE, colors[i + 1], eased * 2 - 1]
-    const color = a.map((c, k) => Math.round(c + (b[k] - c) * mix))
+    return `translate3d(${at.x}px, ${at.y}px, 0) translate(-50%, -50%) scale(${size / diameter})`
+  }
 
-    // Document coordinates keep the dot attached even during asynchronous scrolling.
-    traveler.style.transform = `translate3d(${at.x}px, ${at.y}px, 0) translate(-50%, -50%) scale(${size / diameter})`
-    traveler.style.background = `rgb(${color.join(' ')})`
+  // Give the compositor the path once, in document pixels. A toolbar resize
+  // must not stretch the route to a different fraction of the page.
+  function animateRoute() {
+    const frames = []
+    const end = stops[stops.length - 1]
+    for (let i = 0; i < routes.length; i += 1) {
+      const span = stops[i + 1] - stops[i]
+      const travel = span * (1 - 2 * HOLD)
+      const steps = Math.ceil(travel / 8)
+      for (let step = 0; step <= steps; step += 1) {
+        const t = step / steps
+        const y = stops[i] + span * HOLD + travel * t
+        frames.push({ offset: y / end, transform: transformAt(i, t) })
+      }
+    }
+    frames.unshift({ offset: 0, transform: frames[0].transform })
+    frames.push({ offset: 1, transform: frames[frames.length - 1].transform })
+    return traveler.animate(frames, { timeline, rangeEnd: `${end}px`, fill: 'both' })
+  }
+
+  // Crossfade two static gradients instead of repainting the viewport every frame.
+  function setGlow(color) {
+    if (color === glow) return
+    glow = color
+    brandDot.style.fill = color
+    const front = ambience.classList.toggle('show-front')
+    ambience.style.setProperty(front ? '--front' : '--back', color)
+  }
+
+  function draw(y) {
+    let i = 0
+    while (i < stops.length - 2 && y >= stops[i + 1]) i += 1
+    const progress = Math.min(1, Math.max(0, (y - stops[i]) / (stops[i + 1] - stops[i])))
+    const hold = mobile.matches ? HOLD : 0.2
+    const t = Math.min(1, Math.max(0, (progress - hold) / (1 - 2 * hold)))
+    if (!movement) traveler.style.transform = transformAt(i, t)
 
     const now = t === 0 ? i : t === 1 ? i + 1 : -1
     if (now === docked) return
@@ -276,7 +307,8 @@
     // The halo is the light a stop gives; on the name itself the dot only waits.
     traveler.classList.toggle('is-docked', now >= 0 && Boolean(stages[now]))
     stages.forEach((stage, k) => stage && stage.classList.toggle('is-lit', k === now))
-    if (now >= 0) root.style.setProperty('--glow', docks[now].dataset.color || '#FCFBFB')
+    traveler.style.backgroundColor = now >= 0 ? colors[now] : colors[0]
+    if (now >= 0) setGlow(colors[now])
   }
 
   function tick(time) {
@@ -299,21 +331,26 @@
   }
 
   function request() {
-    if (!frame) frame = requestAnimationFrame(tick)
+    if (movement) draw(window.scrollY)
+    else if (!frame) frame = requestAnimationFrame(tick)
   }
 
   function start() {
     root.classList.add('has-traveler')
     measure()
     window.addEventListener('scroll', request, { passive: true })
+    mobile.addEventListener('change', later)
     watcher.observe(document.body)
   }
 
   function stop() {
     root.classList.remove('has-traveler')
-    root.style.removeProperty('--glow')
+    setGlow(colors[0])
     stages.forEach((stage) => stage && stage.classList.remove('is-lit'))
     window.removeEventListener('scroll', request)
+    mobile.removeEventListener('change', later)
+    movement?.cancel()
+    movement = null
     cancelAnimationFrame(frame)
     frame = 0
     lastTime = 0
