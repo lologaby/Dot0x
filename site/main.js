@@ -36,6 +36,14 @@
   const watcher = new ResizeObserver(() => {
     if (document.body.offsetWidth !== width || document.body.offsetHeight !== height) later()
   })
+  // A connected house keeps running after the dot moves on, until it is out of sight.
+  const asleep = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      // A late "out of sight" must not put out a house the dot has just reached.
+      if (!isIntersecting) target.classList.remove('is-awake')
+      else if (target.classList.contains('is-lit')) target.classList.add('is-awake')
+    }
+  })
   const ambience = document.querySelector('.ambience')
   const brandDot = document.querySelector('.brand-dot')
   let glow = colors[0]
@@ -71,7 +79,7 @@
       range.selectNodeContents(node)
       for (const box of range.getClientRects()) add(box)
     }
-    document.querySelectorAll('main .platforms, main .logo, main img, main .button, main .pill, main .lockup svg, main svg text')
+    document.querySelectorAll('main .platforms, main .logo, main img, main .button, main .pill, main .lockup svg, main svg text, main .room')
       .forEach((thing) => add(thing.getBoundingClientRect()))
     return boxes
   }
@@ -369,6 +377,7 @@
     // The halo is the light a stop gives; on the name itself the dot only waits.
     traveler.classList.toggle('is-docked', now >= 0 && Boolean(stages[now]))
     stages.forEach((stage, k) => stage && stage.classList.toggle('is-lit', k === now))
+    if (stages[now]?.matches('.is-alive')) stages[now].classList.add('is-awake')
     traveler.style.backgroundColor = now >= 0 ? colors[now] : colors[0]
     if (now >= 0) setGlow(colors[now])
   }
@@ -404,12 +413,14 @@
     mobile.addEventListener('change', later)
     touch.addEventListener('change', later)
     watcher.observe(document.body)
+    document.querySelectorAll('.is-alive').forEach((stage) => asleep.observe(stage))
   }
 
   function stop() {
     root.classList.remove('has-traveler')
     setGlow(colors[0])
-    stages.forEach((stage) => stage && stage.classList.remove('is-lit'))
+    stages.forEach((stage) => stage && stage.classList.remove('is-lit', 'is-awake'))
+    asleep.disconnect()
     window.removeEventListener('scroll', request)
     mobile.removeEventListener('change', later)
     touch.removeEventListener('change', later)
