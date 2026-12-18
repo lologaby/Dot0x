@@ -7,7 +7,8 @@
   --canvas: #000;
   --ink: #f5f5f7;
   --ink-2: rgba(235, 235, 245, 0.62);
-  --ink-3: rgba(235, 235, 245, 0.38);
+  --ink-3: rgba(235, 235, 245, 0.56);
+  --outline: rgba(235, 235, 245, 0.38);
   --fill: rgba(255, 255, 255, 0.065);
   --fill-2: rgba(255, 255, 255, 0.11);
   --hairline: rgba(255, 255, 255, 0.12);
@@ -229,7 +230,7 @@ svg, img {
 }
 
 .site-header nav a {
-  padding: 7px 14px;
+  padding: 11px 14px;
   border-radius: 999px;
   font-size: 14px;
   letter-spacing: -0.016em;
@@ -340,7 +341,7 @@ svg, img {
   .hero .lede,
   .hero .actions {
     opacity: 0;
-    animation: arrive 0.6s ease-out 1s forwards;
+    animation: arrive 0.5s ease-out 0.3s forwards;
   }
 }
 
@@ -380,6 +381,16 @@ svg, img {
 
 .lockup .logo {
   background: var(--ink);
+}
+
+/* Projects are numbered the way the name is written: 0x01, 0x02, and the next one made is 0x03. */
+.marker {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
 .band-head h2,
@@ -437,11 +448,14 @@ svg, img {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 16px;
-  margin-top: 22px;
+  margin-top: 12px;
   font-size: 15px;
 }
 
 .where a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--accent);
 }
 
@@ -587,7 +601,7 @@ svg, img {
 
 .ring {
   fill: none;
-  stroke: var(--ink-3);
+  stroke: var(--outline);
   stroke-width: 2;
 }
 
@@ -722,6 +736,18 @@ svg, img {
 .closing-logo {
   width: clamp(170px, 22vw, 280px);
   margin-bottom: clamp(36px, 6vh, 60px);
+}
+
+.closing .lede {
+  margin-top: 16px;
+}
+
+/* The address is written out for whoever has no mail app set up. */
+.closing .lede a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--outline);
+  text-underline-offset: 4px;
 }
 
 .closing .actions {

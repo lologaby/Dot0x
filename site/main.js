@@ -12,18 +12,21 @@
   const mobile = window.matchMedia('(max-width: 860px), (pointer: coarse)')
   const touch = window.matchMedia('(pointer: coarse)')
   const anchors = docks.map(dock => dock.closest('.band-head')?.parentElement || dock.closest('#contact'))
-  const markers = docks.map(() => {
-    const marker = document.createElement('span')
-    marker.className = 'scroll-stop'
-    marker.setAttribute('aria-hidden', 'true')
-    return marker
-  })
+  const marker = () => {
+    const stop = document.createElement('span')
+    stop.className = 'scroll-stop'
+    stop.setAttribute('aria-hidden', 'true')
+    return stop
+  }
+  const markers = docks.map(marker)
   const diameter = parseFloat(getComputedStyle(traveler).width)
   const HOLD = 0.1
   const TRAVEL = 10 // the dot's size on the road, in px: it grows back as it lands
   const CELL = 4 // the grid the routes are planned on, in px
-  const KEEP = [TRAVEL / 2 + 14, TRAVEL / 2 + 7, TRAVEL / 2 + 2] // how near a word is: around, close, touching
-  const COST = [1, 3, 10, 80] // what a step costs in the open and at each of those distances
+  // How near a word is: beside, around, close, touching. Beside a line of text the dot reads
+  // as its bullet, so it keeps that far wherever there is room.
+  const KEEP = [TRAVEL / 2 + 44, TRAVEL / 2 + 14, TRAVEL / 2 + 7, TRAVEL / 2 + 2]
+  const COST = [1, 1.6, 4, 12, 90] // what a step costs in the open and at each of those distances
   const colors = docks.map((dock) => dock.dataset.color || '#FCFBFB')
   const timeline = typeof ScrollTimeline === 'function' && CSS.supports('animation-range-end: 1px')
     ? new ScrollTimeline({ source: root })
@@ -42,6 +45,7 @@
   let spots = [] // where each stop is on the page
   let stops = [] // the scroll position at which each stop sits in the middle of the window
   let routes = [] // the way from each stop to the next
+  let reading = [] // on a phone, the extra stops where a tall card shows its title first
   let frame = 0
   let lastTime = 0
   let position = 0
@@ -93,7 +97,7 @@
       KEEP.forEach((pad, k) => paint(box, pad, k + 1))
     }
     // The edges of the window count as words, so the dot stays whole and rides the middle of a margin.
-    for (const x of [0, width]) KEEP.slice(1).forEach((pad, k) => paint([x, top, x, top + rows * CELL], pad - 2, k + 2))
+    for (const x of [0, width]) KEEP.slice(2).forEach((pad, k) => paint([x, top, x, top + rows * CELL], pad - 2, k + 3))
 
     const cell = (p) => {
       const c = Math.min(cols - 1, Math.max(0, Math.floor(p.x / CELL)))
@@ -229,15 +233,22 @@
     return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * t, y: points[i - 1].y + (points[i].y - points[i - 1].y) * t }
   }
 
+  // Where a card's text sits just under the header, for the stops that are inside a card.
+  function titleStop(i) {
+    const copy = docks[i].closest('.station')?.querySelector('.station-copy')
+    return copy ? copy.getBoundingClientRect().top + window.scrollY - 88 : null
+  }
+
   // Touch momentum and the traveling dot share one set of stops.
   function touchStop(spot, i, viewport) {
     if (i === 0) return 0
     const center = spot.y - viewport / 2
-    const copy = docks[i].closest('.station')?.querySelector('.station-copy')
-    if (copy) {
-      const title = copy.getBoundingClientRect().top + window.scrollY
-      // Leave room for the header and keep the dot visible on tall cards.
-      return Math.max(spot.y - viewport + 64, Math.min(center, title - 88))
+    const title = titleStop(i)
+    if (title !== null) {
+      // The drawing is whole when the dot lights it. A card taller than the window
+      // loses its title under the header here; measure() gives that one a stop of its own.
+      const whole = stages[i].getBoundingClientRect().bottom + window.scrollY - viewport + 24
+      return Math.max(whole, Math.min(center, title))
     }
     if (docks[i].matches('.stop')) return spot.y - Math.max(140, viewport * 0.4)
 
@@ -268,8 +279,20 @@
         anchors[i]?.style.setProperty('--stop-offset', `${offsets[i]}px`)
       })
       if (!markers[0].isConnected) document.body.append(...markers)
+      // A tall card is read first, then lit: its title stops under the header one swipe earlier.
+      reading.forEach((stop) => stop.remove())
+      reading = stops.flatMap((stop, i) => {
+        const title = titleStop(i)
+        if (title === null || stop - title <= 24 || title <= stops[i - 1] + 24) return []
+        const extra = marker()
+        extra.style.top = `${Math.round(title)}px`
+        return [extra]
+      })
+      document.body.append(...reading)
     } else {
-      markers.forEach(marker => marker.remove())
+      markers.forEach((stop) => stop.remove())
+      reading.forEach((stop) => stop.remove())
+      reading = []
     }
     const boxes = words()
     routes = spots.slice(0, -1).map((spot, i) => plan(spot, spots[i + 1], boxes))
@@ -390,7 +413,9 @@
     window.removeEventListener('scroll', request)
     mobile.removeEventListener('change', later)
     touch.removeEventListener('change', later)
-    markers.forEach(marker => marker.remove())
+    markers.forEach((stop) => stop.remove())
+    reading.forEach((stop) => stop.remove())
+    reading = []
     movement?.cancel()
     movement = null
     cancelAnimationFrame(frame)
